@@ -1,0 +1,69 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: users/{userId}/transactions
+    // Document ID: auto-generated
+    // Fields:
+    //   - userId: string (required, immutable) - The UID of the user who owns this transaction.
+    //   - reason: string (required) - The reason or description of the transaction.
+    //   - amount: number (required) - The amount of the transaction.
+    //   - mode: string (required) - The payment mode ('Cash' or 'UPI').
+    //   - category: string (required) - The category of the transaction.
+    //   - date: string (required) - The ISO string date of the transaction.
+    //
+    // ===============================================================
+    
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+    
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+    
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+    
+    function isValidDateString(dateStr) {
+      return dateStr is string &&
+        dateStr.matches("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}.*Z?$");
+    }
+    
+    function isValidTransaction(data, userId) {
+      return hasOnlyAllowedFields(['userId', 'reason', 'amount', 'mode', 'category', 'date']) &&
+             data.userId == userId &&
+             data.reason is string && data.reason.size() > 0 && data.reason.size() <= 200 &&
+             data.amount is number && data.amount >= 0 &&
+             data.mode in ['Cash', 'UPI'] &&
+             data.category is string && data.category.size() > 0 && data.category.size() <= 50 &&
+             isValidDateString(data.date);
+    }
+
+    function isTransactionUpdateValid(data, existingData, userId) {
+      return isValidTransaction(data, userId) &&
+             data.userId == existingData.userId; // userId is immutable
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+    
+    match /users/{userId}/transactions/{transactionId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidTransaction(request.resource.data, userId);
+      allow update: if isOwner(userId) && isTransactionUpdateValid(request.resource.data, resource.data, userId);
+      allow delete: if isOwner(userId);
+    }
+  }
+}
