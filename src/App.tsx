@@ -6,12 +6,13 @@ import { LogTransaction } from './components/LogTransaction';
 import { AllTransactions } from './components/AllTransactions';
 import { MonthlyCheck } from './components/MonthlyCheck';
 import { useTransactions } from './hooks/useTransactions';
-import { Wallet } from 'lucide-react';
+import { Wallet, AlertCircle } from 'lucide-react';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState('log');
   const [user, setUser] = useState<User | null>(null);
   const [isAuthReady, setIsAuthReady] = useState(false);
+  const [loginError, setLoginError] = useState<string | null>(null);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
@@ -20,6 +21,21 @@ export default function App() {
     });
     return () => unsubscribe();
   }, []);
+
+  const handleLogin = async () => {
+    setLoginError(null);
+    try {
+      await signInWithGoogle();
+    } catch (error: any) {
+      if (error.code === 'auth/popup-closed-by-user') {
+        setLoginError("The sign-in popup was closed before completing. Please try again.");
+      } else if (error.code === 'auth/unauthorized-domain') {
+        setLoginError("This domain is not authorized for OAuth. Please ensure Firebase is configured correctly.");
+      } else {
+        setLoginError("Login failed. If you are in the preview window, your browser might be blocking the popup. Please click the 'Open in new tab' icon (top right) and try again.");
+      }
+    }
+  };
 
   const { transactions, loading, addTransaction, deleteTransaction } = useTransactions(user?.uid);
 
@@ -46,8 +62,15 @@ export default function App() {
           <h1 className="text-3xl font-bold text-white mb-2">Expense Tracker</h1>
           <p className="text-slate-400 mb-8">Sign in to sync your transactions securely across all devices.</p>
           
+          {loginError && (
+            <div className="mb-6 p-4 bg-red-500/10 border border-red-500/20 rounded-xl flex items-start gap-3 text-left">
+              <AlertCircle className="w-5 h-5 text-red-400 shrink-0 mt-0.5" />
+              <p className="text-sm text-red-200">{loginError}</p>
+            </div>
+          )}
+
           <button
-            onClick={signInWithGoogle}
+            onClick={handleLogin}
             className="w-full py-4 bg-white text-navy-900 hover:bg-slate-100 rounded-xl font-semibold shadow-lg transition-colors flex items-center justify-center gap-3"
           >
             <svg className="w-5 h-5" viewBox="0 0 24 24">
