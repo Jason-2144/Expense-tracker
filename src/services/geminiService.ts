@@ -1,7 +1,18 @@
 import { GoogleGenAI, Type } from "@google/genai";
 import { PaymentMode } from "../types";
 
-const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+let aiClient: GoogleGenAI | null = null;
+
+function getAIClient() {
+  if (!aiClient) {
+    const apiKey = process.env.GEMINI_API_KEY;
+    if (!apiKey) {
+      throw new Error("GEMINI_API_KEY is not set. Please configure it in your environment variables.");
+    }
+    aiClient = new GoogleGenAI({ apiKey });
+  }
+  return aiClient;
+}
 
 export interface ExtractedTransaction {
   reason: string;
@@ -16,6 +27,7 @@ export async function extractTransactionsFromFile(
   mimeType: string
 ): Promise<ExtractedTransaction[]> {
   try {
+    const ai = getAIClient();
     const response = await ai.models.generateContent({
       model: "gemini-3-flash-preview",
       contents: [
