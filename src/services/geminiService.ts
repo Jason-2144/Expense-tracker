@@ -5,7 +5,7 @@ let aiClient: GoogleGenAI | null = null;
 
 function getAIClient() {
   if (!aiClient) {
-    const apiKey = process.env.GEMINI_API_KEY;
+    const apiKey = "AIzaSyAYx_CTPNPpm_Nimi81ouLZTh0FoEq1OwE"; // <-- Paste your key here
     if (!apiKey) {
       throw new Error("GEMINI_API_KEY is not set. Please configure it in your environment variables.");
     }
