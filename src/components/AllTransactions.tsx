@@ -1,18 +1,45 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { format } from 'date-fns';
-import { Search, Trash2, Edit2, Calendar, Clock, IndianRupee, ArrowDownRight } from 'lucide-react';
+import { Search, Trash2, Edit2, Calendar, Clock, IndianRupee, ArrowDownRight, RotateCcw, X } from 'lucide-react';
 import { Transaction } from '../types';
 import { cn } from '../lib/utils';
 
 interface AllTransactionsProps {
   transactions: Transaction[];
   onDelete: (id: string) => void;
+  onRestore: (transaction: Transaction) => void;
 }
 
-export function AllTransactions({ transactions, onDelete }: AllTransactionsProps) {
+export function AllTransactions({ transactions, onDelete, onRestore }: AllTransactionsProps) {
   const [searchTerm, setSearchTerm] = useState('');
   const [filterMode, setFilterMode] = useState<string>('All');
+
+  const [deletedTx, setDeletedTx] = useState<Transaction | null>(null);
+  const undoTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (undoTimeoutRef.current) clearTimeout(undoTimeoutRef.current);
+    };
+  }, []);
+
+  const handleDelete = (t: Transaction) => {
+    onDelete(t.id);
+    setDeletedTx(t);
+    if (undoTimeoutRef.current) clearTimeout(undoTimeoutRef.current);
+    undoTimeoutRef.current = setTimeout(() => {
+      setDeletedTx(null);
+    }, 5000);
+  };
+
+  const handleUndo = () => {
+    if (deletedTx) {
+      onRestore(deletedTx);
+      setDeletedTx(null);
+      if (undoTimeoutRef.current) clearTimeout(undoTimeoutRef.current);
+    }
+  };
 
   const filteredTransactions = transactions.filter(t => {
     const matchesSearch = t.reason.toLowerCase().includes(searchTerm.toLowerCase()) || 
@@ -22,7 +49,7 @@ export function AllTransactions({ transactions, onDelete }: AllTransactionsProps
   });
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 relative pb-24">
       {/* Filters & Search */}
       <div className="flex flex-col sm:flex-row gap-4 justify-between items-center bg-white/5 p-4 rounded-2xl border border-white/10">
         <div className="relative w-full sm:w-96">
@@ -111,7 +138,7 @@ export function AllTransactions({ transactions, onDelete }: AllTransactionsProps
                     </div>
                     <div className="flex items-center gap-2 opacity-100 sm:opacity-0 group-hover:opacity-100 transition-opacity">
                       <button 
-                        onClick={() => onDelete(t.id)}
+                        onClick={() => handleDelete(t)}
                         className="p-2 rounded-xl text-slate-400 hover:text-red-400 hover:bg-red-400/10 transition-colors"
                         title="Delete"
                       >
@@ -125,6 +152,34 @@ export function AllTransactions({ transactions, onDelete }: AllTransactionsProps
           </div>
         )}
       </div>
+
+      {/* Undo Toast */}
+      <AnimatePresence>
+        {deletedTx && (
+          <motion.div
+            initial={{ opacity: 0, y: 50, scale: 0.9 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 20, scale: 0.9 }}
+            className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 flex items-center gap-4 bg-navy-800 border border-white/10 shadow-2xl shadow-black/50 px-4 py-3 rounded-2xl"
+          >
+            <span className="text-sm text-slate-200">Transaction deleted</span>
+            <div className="w-px h-4 bg-white/10" />
+            <button
+              onClick={handleUndo}
+              className="flex items-center gap-1.5 text-sm font-medium text-emerald-400 hover:text-emerald-300 transition-colors"
+            >
+              <RotateCcw className="w-4 h-4" />
+              Undo
+            </button>
+            <button
+              onClick={() => setDeletedTx(null)}
+              className="p-1 text-slate-400 hover:text-slate-200 transition-colors ml-2"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

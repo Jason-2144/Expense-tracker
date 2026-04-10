@@ -37,7 +37,7 @@ export default function App() {
     }
   };
 
-  const { transactions, loading, addTransaction, deleteTransaction } = useTransactions(user?.uid);
+  const { transactions, loading, addTransaction, addBulkTransactions, deleteTransaction, restoreTransaction } = useTransactions(user?.uid);
 
   if (!isAuthReady) {
     return (
@@ -91,6 +91,7 @@ export default function App() {
       {activeTab === 'log' && (
         <LogTransaction 
           onAdd={addTransaction} 
+          onAddBulk={addBulkTransactions}
           onSuccess={() => setActiveTab('all')} 
         />
       )}
@@ -98,6 +99,7 @@ export default function App() {
         <AllTransactions 
           transactions={transactions} 
           onDelete={deleteTransaction} 
+          onRestore={restoreTransaction}
         />
       )}
       {activeTab === 'monthly' && (

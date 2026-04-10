@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { collection, onSnapshot, addDoc, deleteDoc, doc, updateDoc, query, orderBy } from 'firebase/firestore';
+import { collection, onSnapshot, addDoc, deleteDoc, doc, updateDoc, query, orderBy, writeBatch, setDoc } from 'firebase/firestore';
 import { db, auth, handleFirestoreError, OperationType } from '../firebase';
 import { Transaction } from '../types';
 
@@ -46,6 +46,25 @@ export function useTransactions(userId: string | undefined) {
     }
   };
 
+  const addBulkTransactions = async (newTransactions: Omit<Transaction, 'id'>[]) => {
+    if (!userId) return;
+    const path = `users/${userId}/transactions`;
+    try {
+      const batch = writeBatch(db);
+      newTransactions.forEach((transaction) => {
+        const docRef = doc(collection(db, path));
+        batch.set(docRef, {
+          ...transaction,
+          userId,
+          date: transaction.date || new Date().toISOString(),
+        });
+      });
+      await batch.commit();
+    } catch (error) {
+      handleFirestoreError(error, OperationType.CREATE, path);
+    }
+  };
+
   const deleteTransaction = async (id: string) => {
     if (!userId) return;
     const path = `users/${userId}/transactions/${id}`;
@@ -53,6 +72,23 @@ export function useTransactions(userId: string | undefined) {
       await deleteDoc(doc(db, `users/${userId}/transactions`, id));
     } catch (error) {
       handleFirestoreError(error, OperationType.DELETE, path);
+    }
+  };
+
+  const restoreTransaction = async (transaction: Transaction) => {
+    if (!userId) return;
+    const path = `users/${userId}/transactions/${transaction.id}`;
+    try {
+      await setDoc(doc(db, `users/${userId}/transactions`, transaction.id), {
+        reason: transaction.reason,
+        amount: transaction.amount,
+        mode: transaction.mode,
+        category: transaction.category || 'General',
+        date: transaction.date,
+        userId
+      });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.CREATE, path);
     }
   };
 
@@ -70,7 +106,9 @@ export function useTransactions(userId: string | undefined) {
     transactions,
     loading,
     addTransaction,
+    addBulkTransactions,
     deleteTransaction,
+    restoreTransaction,
     editTransaction
   };
 }

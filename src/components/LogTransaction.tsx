@@ -1,20 +1,26 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { motion } from 'motion/react';
-import { Plus, IndianRupee, Tag, CreditCard, Banknote, Folder } from 'lucide-react';
+import { Plus, IndianRupee, Tag, CreditCard, Banknote, Folder, UploadCloud, Loader2 } from 'lucide-react';
 import { PaymentMode } from '../types';
+import { extractTransactionsFromFile } from '../services/geminiService';
 
 interface LogTransactionProps {
-  onAdd: (transaction: { reason: string; amount: number; mode: PaymentMode; category?: string }) => void;
+  onAdd: (transaction: { reason: string; amount: number; mode: PaymentMode; category: string }) => void;
+  onAddBulk: (transactions: { reason: string; amount: number; mode: PaymentMode; category: string; date: string }[]) => Promise<void>;
   onSuccess: () => void;
 }
 
 const CATEGORIES = ['Food & Dining', 'Transportation', 'Shopping', 'Entertainment', 'Bills & Utilities', 'Health', 'General'];
 
-export function LogTransaction({ onAdd, onSuccess }: LogTransactionProps) {
+export function LogTransaction({ onAdd, onAddBulk, onSuccess }: LogTransactionProps) {
   const [reason, setReason] = useState('');
   const [amount, setAmount] = useState('');
   const [mode, setMode] = useState<PaymentMode>('UPI');
   const [category, setCategory] = useState('General');
+  
+  const [isUploading, setIsUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -33,8 +39,61 @@ export function LogTransaction({ onAdd, onSuccess }: LogTransactionProps) {
     onSuccess();
   };
 
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setUploadError(null);
+    setIsUploading(true);
+
+    try {
+      const reader = new FileReader();
+      reader.onload = async (event) => {
+        try {
+          const base64String = (event.target?.result as string).split(',')[1];
+          const mimeType = file.type;
+          
+          const extracted = await extractTransactionsFromFile(base64String, mimeType);
+          
+          if (extracted.length === 0) {
+            setUploadError("No expenses found in the document.");
+            setIsUploading(false);
+            return;
+          }
+
+          // Ensure mode is strictly UPI or Cash, and date exists
+          const sanitized = extracted.map(t => ({
+            ...t,
+            mode: (t.mode === 'Cash' || t.mode === 'UPI') ? t.mode : 'UPI',
+            date: t.date || new Date().toISOString()
+          }));
+
+          await onAddBulk(sanitized);
+          setIsUploading(false);
+          onSuccess();
+        } catch (err: any) {
+          setUploadError(err.message || "Failed to process the document.");
+          setIsUploading(false);
+        }
+      };
+      reader.onerror = () => {
+        setUploadError("Failed to read the file.");
+        setIsUploading(false);
+      };
+      reader.readAsDataURL(file);
+    } catch (err) {
+      setUploadError("An unexpected error occurred.");
+      setIsUploading(false);
+    }
+    
+    // Reset input
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+  };
+
   return (
-    <div className="max-w-md mx-auto">
+    <div className="max-w-md mx-auto space-y-6">
       <div className="glass-panel rounded-3xl p-6 sm:p-8 relative overflow-hidden">
         {/* Decorative elements */}
         <div className="absolute top-0 right-0 w-32 h-32 bg-emerald-500/10 rounded-bl-full pointer-events-none" />
@@ -139,6 +198,45 @@ export function LogTransaction({ onAdd, onSuccess }: LogTransactionProps) {
             Log Transaction
           </motion.button>
         </form>
+      </div>
+
+      <div className="glass-panel rounded-3xl p-6 relative overflow-hidden">
+        <div className="mb-4">
+          <h3 className="text-lg font-semibold text-white">Bulk Import</h3>
+          <p className="text-slate-400 text-sm">Upload a bank or UPI statement (PDF, Image) to automatically extract expenses.</p>
+        </div>
+        
+        <input 
+          type="file" 
+          ref={fileInputRef}
+          onChange={handleFileUpload}
+          accept="application/pdf,image/jpeg,image/png,image/webp"
+          className="hidden" 
+        />
+        
+        <motion.button
+          whileHover={{ scale: 1.02 }}
+          whileTap={{ scale: 0.98 }}
+          onClick={() => fileInputRef.current?.click()}
+          disabled={isUploading}
+          className="w-full py-4 bg-white/5 hover:bg-white/10 border border-white/10 text-white rounded-xl font-medium transition-colors flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+        >
+          {isUploading ? (
+            <>
+              <Loader2 className="w-5 h-5 animate-spin text-emerald-400" />
+              Scanning Document...
+            </>
+          ) : (
+            <>
+              <UploadCloud className="w-5 h-5 text-emerald-400" />
+              Upload Statement
+            </>
+          )}
+        </motion.button>
+
+        {uploadError && (
+          <p className="mt-3 text-sm text-red-400 text-center">{uploadError}</p>
+        )}
       </div>
     </div>
   );
