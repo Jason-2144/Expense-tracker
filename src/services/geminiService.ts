@@ -63,8 +63,8 @@ export async function extractTransactionsFromFile(
 
     const parsed = JSON.parse(text);
     return parsed as ExtractedTransaction[];
-  } catch (error) {
+  } catch (error: any) {
     console.error("Error extracting transactions:", error);
-    throw new Error("Failed to parse the statement. Please ensure it is a valid PDF or image of a bank/UPI statement.");
+    throw new Error(error.message || "Failed to parse the statement. Please ensure it is a valid PDF or image of a bank/UPI statement.");
   }
 }
